@@ -1,0 +1,43 @@
+name: Validate Routing (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      routes_file:
+        description: >
+          Path to Traefik file-provider routes.yml relative to repo root.
+          Leave empty to skip file-vs-docker duplicate checks
+          (use for repos that don't own routes.yml).
+        required: false
+        type: string
+        default: ''
+      compose_file:
+        description: 'Path to docker-compose.yml relative to repo root'
+        required: false
+        type: string
+        default: 'docker-compose.yml'
+
+jobs:
+  validate:
+    name: Traefik routing invariants
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout calling repo
+        uses: actions/checkout@v4
+
+      - name: Checkout guardrails scripts
+        uses: actions/checkout@v4
+        with:
+          repository: iago-penwin/flowin-guardrails
+          ref: develop
+          path: .guardrails
+
+      - name: Install PyYAML
+        run: pip install pyyaml --quiet
+
+      - name: Validate routing configuration
+        env:
+          ROUTES_FILE: ${{ inputs.routes_file }}
+          COMPOSE_FILE: ${{ inputs.compose_file }}
+        run: python3 .guardrails/scripts/validate-routing.py

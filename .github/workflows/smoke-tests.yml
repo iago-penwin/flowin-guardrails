@@ -1,0 +1,62 @@
+name: Smoke Tests (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      domain:
+        description: 'Domain to test against (e.g. flowin.penwin.cloud)'
+        required: false
+        type: string
+        default: 'flowin.penwin.cloud'
+      wait_seconds:
+        description: 'Seconds to wait for containers to stabilise before testing'
+        required: false
+        type: number
+        default: 15
+    secrets:
+      SSH_PRIVATE_KEY:
+        required: true
+      SSH_HOST:
+        required: true
+      SSH_USERNAME:
+        required: true
+
+jobs:
+  smoke-tests:
+    name: Post-deploy smoke tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout guardrails scripts
+        uses: actions/checkout@v4
+        with:
+          repository: iago-penwin/flowin-guardrails
+          ref: develop
+          path: .guardrails
+
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H ${{ secrets.SSH_HOST }} >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Copy smoke-tests script to server
+        run: |
+          scp -i ~/.ssh/deploy_key \
+            .guardrails/scripts/smoke-tests.sh \
+            ${{ secrets.SSH_USERNAME }}@${{ secrets.SSH_HOST }}:/tmp/flowin-smoke-tests.sh
+
+      - name: Wait for containers to stabilise
+        run: |
+          echo "Waiting ${{ inputs.wait_seconds }}s for containers to stabilise…"
+          sleep ${{ inputs.wait_seconds }}
+
+      - name: Run smoke tests
+        run: |
+          ssh -i ~/.ssh/deploy_key ${{ secrets.SSH_USERNAME }}@${{ secrets.SSH_HOST }} \
+            "bash /tmp/flowin-smoke-tests.sh ${{ inputs.domain }}"
+
+      - name: Cleanup
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
